@@ -7,7 +7,7 @@ set -e
 set -o pipefail
 
 # =======================
-# Pre?Execution Checks
+# Pre-Execution Checks
 # =======================
 
 # Must run as root
@@ -18,6 +18,7 @@ fi
 
 # Must be Debian 13 (Trixie)
 if [ -f /etc/os-release ]; then
+   # shellcheck source=/dev/null
    . /etc/os-release
    if [ "$ID" != "debian" ] || [ "$VERSION_ID" != "13" ]; then
        echo "[!] This script is designed for Debian 13 (Trixie). Current OS: $PRETTY_NAME"
@@ -129,7 +130,9 @@ fi
 
 if findmnt --verify --verbose; then
    systemctl daemon-reload
-   mountpoint -q /dev/shm && mount -o remount /dev/shm || true
+   if mountpoint -q /dev/shm; then
+      mount -o remount /dev/shm
+   fi
 else
    echo "[!] CRITICAL ERROR: fstab validation failed. Restoring backup..."
    mv /etc/fstab.bak /etc/fstab

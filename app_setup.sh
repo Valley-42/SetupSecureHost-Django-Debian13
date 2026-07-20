@@ -18,6 +18,7 @@ fi
 
 # Must be Debian 13 (Trixie)
 if [ -f /etc/os-release ]; then
+   # shellcheck source=/dev/null
    . /etc/os-release
    if [ "$ID" != "debian" ] || [ "$VERSION_ID" != "13" ]; then
        echo "[!] This script is designed for Debian 13 (Trixie). Current OS: $PRETTY_NAME"
@@ -189,7 +190,9 @@ if [ -n "$SSL_ZIP_PATH" ] && [ -f "$SSL_ZIP_PATH" ]; then
    mkdir -p "/etc/ssl/$DOMAIN"
    unzip -o "$SSL_ZIP_PATH" -d "/etc/ssl/$DOMAIN"
    chown -R root:root "/etc/ssl/$DOMAIN"
-   chmod 600 "/etc/ssl/$DOMAIN"/*
+   for file in "/etc/ssl/$DOMAIN"/*; do
+       [ -f "$file" ] && chmod 600 "$file"
+   done
 
    cat <<EOF > "/etc/nginx/sites-available/$DOMAIN"
 server {
