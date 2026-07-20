@@ -176,7 +176,7 @@ else
    exit 1
 fi
 
-echo "[*] Reconfiguring Debian 13 SSH Socket listener port..."
+echo "[*] Preparing SSH Socket drop-in for port $SSH_PORT (will activate at end of script)..."
 mkdir -p /etc/systemd/system/ssh.socket.d
 cat <<EOF > /etc/systemd/system/ssh.socket.d/listen.conf
 [Socket]
@@ -184,7 +184,6 @@ ListenStream=
 ListenStream=$SSH_PORT
 EOF
 systemctl daemon-reload
-systemctl restart ssh.socket
 
 # =======================
 # Uncomplicated Firewall (UFW)
@@ -243,7 +242,52 @@ EOF
 systemctl restart unattended-upgrades
 
 echo "[*] ======================================================================"
-echo "[*] Server Hardening Complete!"
-echo "[*] Note: Your SSH port has been changed to $SSH_PORT"
-echo "[*] You are now ready to execute the Application Deployment script (app_setup.sh)"
+echo "[*] Server hardening is complete. All services are configured."
+echo "[*] ======================================================================"
+echo ""
+echo "[!] IMPORTANT: SSH port change has been PREPARED but NOT yet activated."
+echo "    Your current session on port 22 is still active."
+echo ""
+echo "    Before proceeding, open a SECOND terminal and be ready to connect:"
+echo "      ssh -p $SSH_PORT root@<your-server-ip>"
+echo ""
+echo "    After activation, port 22 will be CLOSED. Only port $SSH_PORT will work."
+echo ""
+read -r -p "Activate SSH on port $SSH_PORT now? (y/n): " activate_ssh
+case "$activate_ssh" in
+    [yY]|[yY][eE][sS])
+        echo "[*] Stopping ssh.service to release the socket..."
+        systemctl stop ssh.service 2>/dev/null || true
+
+        if systemctl restart ssh.socket 2>/dev/null; then
+            echo "[*] SSH socket now listening on port $SSH_PORT (socket activation)"
+        else
+            echo "[!] Socket activation failed. Falling back to sshd_config..."
+            rm -f /etc/systemd/system/ssh.socket.d/listen.conf
+            systemctl daemon-reload
+
+            systemctl mask ssh.socket --quiet
+            systemctl stop ssh.socket --quiet 2>/dev/null || true
+
+            if grep -q '^Port ' /etc/ssh/sshd_config; then
+                sed -i "s/^Port .*/Port $SSH_PORT/" /etc/ssh/sshd_config
+            else
+                echo "Port $SSH_PORT" >> /etc/ssh/sshd_config
+            fi
+
+            systemctl enable --now ssh.service
+            echo "[*] SSH now listening on port $SSH_PORT (sshd_config fallback)"
+        fi
+        ;;
+    *)
+        echo "[*] SSH port change SKIPPED. The drop-in is saved and will take effect"
+        echo "    on next reboot, or you can activate manually with:"
+        echo "      systemctl stop ssh.service && systemctl restart ssh.socket"
+        ;;
+esac
+
+echo ""
+echo "[*] ======================================================================"
+echo "[*] Done! You are now ready to run the Application Deployment script."
+echo "[*]   -> bash app_setup.sh"
 echo "[*] ======================================================================"
